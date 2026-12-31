@@ -18,6 +18,17 @@ browser.menus.onClicked.addListener(async(info,tab)=>{
   await browser.action.setBadgeText({tabId,text})
  }
  try{
+  await run(()=>{
+   globalThis.tmSpinner?.remove()
+   const spinner=document.createElement('div')
+   spinner.setAttribute('role','status')
+   spinner.setAttribute('aria-label','TMAutoFill is filling this page')
+   spinner.style.cssText='all:initial;position:fixed!important;top:16px!important;right:28px!important;z-index:2147483647!important;pointer-events:none!important;width:24px!important;height:24px!important;border:4px solid #ffcee6!important;border-top-color:#cf126c!important;border-radius:50%!important;background:#fff!important;box-shadow:0 0 0 5px white,0 3px 14px 5px #28142638!important'
+   globalThis.tmSpinner=spinner
+   document.documentElement.append(spinner)
+   spinner.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:800,iterations:Infinity})
+   return true
+  })
   const {context}=await contextHost()
   await status('…','Filling page')
   await browser.scripting.executeScript({target,files:['fields.js']})
@@ -43,5 +54,12 @@ browser.menus.onClicked.addListener(async(info,tab)=>{
   await status(String(count+attached),'Filled '+count+' fields'+detail)
  }catch(error){
   await status('!',error.message).catch(()=>{})
- }finally{busy.delete(tabId)}
+ }finally{
+  await run(()=>{
+   globalThis.tmSpinner?.remove()
+   delete globalThis.tmSpinner
+   return true
+  }).catch(()=>{}) // Tab closed or navigated away.
+  busy.delete(tabId)
+ }
 })
