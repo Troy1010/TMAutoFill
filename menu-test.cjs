@@ -10,7 +10,7 @@ const attach=page.Element.prototype.attachShadow
 page.Element.prototype.attachShadow=function(options){return rail=attach.call(this,options)}
 const bg=new JSDOM('',{runScripts:'outside-only'}).window
 bg.browser={
- runtime:{onInstalled:{addListener:f=>f()}},
+ runtime:{sendNativeMessage:async()=>({context:"Test"}),onInstalled:{addListener:f=>f()}},
  menus:{create:m=>menu=m,onClicked:{addListener:f=>click=f}},
  action:{setTitle:async()=>{},setBadgeText:async p=>badge=p.text},
  storage:{local:{get:async()=>({context:'Test'})}},
@@ -20,7 +20,7 @@ bg.fetch=async()=>{
  inputs[3].value='Typed during generation'
  return {ok:true,json:async()=>({message:{content:'{"q0":"Jane","q1":"Boston","q2":"123"}'}})}
 }
-bg.eval(read('generate.js')+read('background.js'))
+bg.eval(read('live.js')+read('generate.js')+read('background.js'))
 async function test(){
  assert.equal(menu.title,'TMAutoFill page')
  await click({menuItemId:menu.id},{id:1})

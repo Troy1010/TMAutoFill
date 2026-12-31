@@ -6,9 +6,9 @@ page.Element.prototype.getClientRects=()=>[1]
 assert.strictEqual(structuredClone(page.eval(read('fields.js'))),null)
 assert.equal(structuredClone(page.tmScan()).length,5)
 const w=new JSDOM(read('popup.html'),{runScripts:'outside-only'}).window
-w.browser={runtime:{getURL:()=> 'moz-extension://test/'},storage:{local:{get:async()=>({context:'First name Jane. Lives in Boston, Massachusetts.'})}},tabs:{query:async()=>[{id:1,url:'https://example.org'}]},scripting:{executeScript:async({func,args})=>func?[{result:page.eval('('+func+')')(...args)}]:[]}}
+w.browser={runtime:{sendNativeMessage:async()=>({context:"First name Jane. Lives in Boston, Massachusetts."}),getURL:()=> 'moz-extension://test/'},storage:{local:{get:async()=>({context:'First name Jane. Lives in Boston, Massachusetts.'})}},tabs:{query:async()=>[{id:1,url:'https://example.org'}]},scripting:{executeScript:async({func,args})=>func?[{result:page.eval('('+func+')')(...args)}]:[]}}
 w.fetch=fetch
-w.eval(read('generate.js')); w.eval(read('popup.js'))
+w.eval(read('live.js')); w.eval(read('generate.js')); w.eval(read('popup.js'))
 setTimeout(async()=>{
  const go=w.document.getElementById('go')
  assert.equal(w.document.querySelectorAll('input:checked').length,4)

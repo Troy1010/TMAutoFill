@@ -7,8 +7,11 @@ button{font:inherit;background:#09685c;color:white;border:0;padding:10px 16px;bo
 </style>
 <h1>TMAutoFill</h1><section><h2>Context file</h2>
 <p id="current">Checking saved context…</p>
-<p>Choose a .txt or .md file up to 9,000 characters. Firefox saves a plain copy in this profile. Select the file again after editing it.</p>
-<input id="file" type="file" accept=".txt,.md" hidden>
+<p>Choose a .txt or .md file up to 9,000 characters. Save edits in your editor. Each new autofill reads the latest saved file. This selection applies to all Firefox profiles for this Windows user.</p>
 <button id="pick" disabled>Choose file</button> <button id="clear" disabled>Clear context</button>
 <p id="message" role="status"></p></section>
-<script src="context.js"></script></html>
+<section style="margin-top:16px"><h2>Default résumé</h2>
+<p id="resumeStatus" role="status">Checking selection…</p>
+<p>Choose a PDF, DOC or DOCX up to 10 MB. Right-clicking and choosing <b>TMAutoFill page</b> attaches the latest saved file to a matching résumé or CV field. Only use this on trusted sites. Sites may upload immediately, even before submission. Undo cannot recall a sent file.</p>
+<button id="resumePick" disabled>Choose résumé</button> <button id="resumeClear" disabled>Disconnect résumé</button></section>
+<script src="live.js"></script><script src="context.js"></script></html>

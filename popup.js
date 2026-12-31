@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id)
 const statusText=s=>$('status').textContent=s
 const origin=browser.runtime.getURL('').replace(/\/$/,'')
 $('origin').textContent=origin
-let tab,context='',items=[],preview=false
+let tab,items=[],preview=false
 async function run(func,args=[]){
  const [r]=await browser.scripting.executeScript({target:{tabId:tab.id},func,args})
  if(!r || r.error || r.result==null)throw Error('Reopen the panel on a regular form page.')
@@ -11,9 +11,9 @@ async function run(func,args=[]){
 async function init(){
  ;[tab]=await browser.tabs.query({active:true,currentWindow:true})
  $('site').textContent=new URL(tab.url).hostname
- const saved=await browser.storage.local.get(['context','filename'])
- context=saved.context||''
- $('name').textContent=context?'Saved context: '+saved.filename:'No saved context'
+ contextHost('info').then(({filename})=>{
+  $('name').textContent=filename?'Live context: '+filename:'Choose a context file'
+ }).catch(e=>$('name').textContent=e.message)
  await browser.scripting.executeScript({target:{tabId:tab.id},files:['fields.js']})
  items=await run(()=>globalThis.tmScan())
  draw()
@@ -60,7 +60,8 @@ $('go').onclick=async()=>{
    $('list').replaceChildren()
    return
   }
-  if(!context)throw Error('Click Manage context to save a file first.')
+  const {context}=await contextHost()
+  if(!context)throw Error('Click Manage context to choose a file first.')
   for(let n=0;n<chosen.length;n+=6){
    statusText('Generating group '+(1+n/6)+' of '+Math.ceil(chosen.length/6)+'… Keep this panel open.')
    await generate(chosen.slice(n,n+6),context)
