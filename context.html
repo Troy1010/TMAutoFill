@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>TMAutoFill · Context</title>
+<style>
+body{margin:8vh auto;padding:24px;max-width:540px;background:#f5f8fb;color:#19324a;font:16px/1.55 system-ui}
+section{padding:24px;background:white;border-radius:12px;overflow-wrap:anywhere}
+button{font:inherit;background:#09685c;color:white;border:0;padding:10px 16px;border-radius:6px;cursor:pointer}
+#current{font-weight:600}#message{color:#09685c}#message.error{color:#982c17}
+</style>
+<h1>TMAutoFill</h1><section><h2>Context file</h2>
+<p id="current">Checking saved context…</p>
+<p>Choose a .txt or .md file up to 9,000 characters. Firefox saves a plain copy in this profile. Select the file again after editing it.</p>
+<input id="file" type="file" accept=".txt,.md" hidden>
+<button id="pick" disabled>Choose file</button> <button id="clear" disabled>Clear context</button>
+<p id="message" role="status"></p></section>
+<script src="context.js"></script></html>
