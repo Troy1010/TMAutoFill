@@ -53,14 +53,29 @@ function applyRadio(f,original,value){
  return 1
 }
 // Runs only on the active page after a toolbar or menu click.
+function* fieldControls(root=document){
+ yield* root.querySelectorAll('input,textarea,select')
+ // SmartRecruiters nests its inputs inside open web components, sometimes several levels deep.
+ if(location.hostname!=='jobs.smartrecruiters.com')return
+ for(const host of root.querySelectorAll('*')){
+  if(!host.shadowRoot || !host.localName.startsWith('spl-'))continue
+  if(host.closest('[hidden],[inert],[aria-hidden=true],[aria-disabled=true],[disabled],[readonly]'))continue
+  yield* fieldControls(host.shadowRoot)
+ }
+}
+function notifyField(field){
+ const options={bubbles:true,composed:true}
+ field.dispatchEvent(new InputEvent('input',options))
+ field.dispatchEvent(new Event('change',options))
+}
 function fields() {
  const result=[]
- for(const e of document.querySelectorAll('input,textarea,select')){
+ for(const e of fieldControls()){
   if(!['text','email','tel','url','number','date','textarea','select-one'].includes(e.type) ||
      e.matches(':disabled,[readonly],[aria-disabled=true]') || e.closest('[inert],[aria-hidden=true]') ||
      !e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) || !e.getClientRects().length) continue
-  const label=(e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>document.getElementById(id)?.innerText).join(' ').trim() ||
-   e.labels?.[0]?.innerText || e.placeholder || e.name || e.id || '').trim().slice(0,160)
+  const label=(e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>e.getRootNode().getElementById(id)?.innerText).join(' ').trim() ||
+   e.labels?.[0]?.innerText || e.getRootNode().host?.getAttribute('label') || e.placeholder || e.name || e.id || '').trim().slice(0,160)
   if(!label || /password|passcode|one.time|otp|captcha|social security|\bssn\b|credit.card|card.number|cc-|cvc|cvv|bank.account|signature|search|honeypot/i.test([label,e.name,e.id,e.autocomplete].join(' '))) continue
   const choices=e.options ? Array.from(e.options).filter(o=>o.value&&!o.matches(':disabled')).map(o=>o.label):undefined
   const key=JSON.stringify([result.length,label,e.type,e.name,e.id,choices])
@@ -96,7 +111,7 @@ function applyAnswers(rows,token){
   if(copy.value!==v || !copy.checkValidity())continue
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,v)
 
-  for(const type of ['input','change'])e.dispatchEvent(new Event(type,{bubbles:true}))
+  notifyField(e)
   if(!e.isConnected || e.value===original.value)continue
   globalThis.tmRail ??= createRail()
   globalThis.tmRail(e,original.value,f.label)
@@ -189,7 +204,7 @@ function createRail(){
    remove()
    if(field.isConnected && same() && !field.matches(':disabled,[readonly]')){
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),radio?'checked':'value').set.call(field,before)
-    for(const type of ['input','change'])field.dispatchEvent(new Event(type,{bubbles:true}))
+    notifyField(field)
    }
    layout()
   }
@@ -200,14 +215,17 @@ function createRail(){
 }
 null
 
-function resumeField(){
+function uploadField(letter=false){
  const matches=[]
  for(const e of document.querySelectorAll('input[type=file]')){
   const labels=Array.from(e.labels||[])
   const refs=(e.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>document.getElementById(id))
   const text=[e.name,e.id,e.getAttribute('aria-label'),...[...labels,...refs].map(l=>l?.textContent)]
    .join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/_/g,' ')
-  if(!/\b(resume|cv|curriculum\s+vitae)\b/i.test(text) ||
+  const cover=/\bcover[\s-]*letter\b/i.test(text)
+  if(letter){
+   if(!cover || /\b(resume|cv|portfolio|transcript|photo|reference)\b/i.test(text))continue
+  }else if(cover || !/\b(resume|cv|curriculum\s+vitae)\b/i.test(text) ||
      /cover\s*letter|portfolio|transcript|photo|reference|additional|optional documents/i.test(text))continue
   if(e.matches(':disabled,[readonly],[aria-disabled=true],[webkitdirectory]') ||
      e.closest('[inert],[aria-hidden=true],[hidden]'))continue
@@ -218,24 +236,30 @@ function resumeField(){
 }
 globalThis.tmFindResume=token=>{
  if(token!==globalThis.tmToken)return false
- globalThis.tmResume=resumeField()
+ globalThis.tmResume=uploadField()
  return !!globalThis.tmResume
 }
-globalThis.tmAttach=(token,data)=>{
- const e=globalThis.tmResume
- if(!e || token!==globalThis.tmToken || resumeField()!==e)return 0
+globalThis.tmFindLetter=token=>{
+ if(token!==globalThis.tmToken)return ''
+ globalThis.tmLetter=uploadField(true)
+ return globalThis.tmLetter?location.href:''
+}
+globalThis.tmAttach=(token,data,url='')=>{
+ const e=url?globalThis.tmLetter:globalThis.tmResume
+ if(url && location.href!==url)return 0
+ if(!e || token!==globalThis.tmToken || uploadField(!!url)!==e)return 0
  const accept=e.accept.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean)
  if(accept.length && !accept.some(s=>s===data.type || s==='*/*' || s==='application/*' ||
    (s.startsWith('.') && data.filename.toLowerCase().endsWith(s))))return 0
  const parts=data.chunks.map(chunk=>Uint8Array.from(atob(chunk),c=>c.charCodeAt(0)))
  const file=new File(parts,data.filename,{type:data.type})
- if(!file.size || file.size!==data.size)throw Error('Incomplete resume transfer.')
+ if(!file.size || file.size!==data.size)throw Error('Incomplete attachment transfer.')
  const transfer=new DataTransfer()
  transfer.items.add(file)
  e.files=transfer.files
  if(!e.files.length)return 0
  globalThis.tmRail ??= createRail()
- globalThis.tmRail(e,'','Resume')
+ globalThis.tmRail(e,'',url?'Cover letter':'Resume')
  for(const type of ['input','change'])e.dispatchEvent(new Event(type,{bubbles:true}))
  return 1
 }

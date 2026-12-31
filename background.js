@@ -13,12 +13,26 @@ browser.menus.onClicked.addListener(async(info,tab)=>{
   if(!r || r.error || r.result==null)throw Error('Page unavailable or changed.')
   return r.result
  }
+ async function explain(message){
+  await run(message=>{
+   globalThis.tmNotice?.remove()
+   const notice=document.createElement('div')
+   notice.setAttribute('role','alert')
+   notice.style.cssText='all:initial;position:fixed!important;top:16px!important;right:28px!important;z-index:2147483647!important;pointer-events:none!important;background:#332039;color:white;font:14px/1.45 system-ui;padding:12px 16px;border-radius:10px;max-width:min(340px,75vw);box-shadow:0 3px 15px #0003'
+   notice.textContent='TMAutoFill — '+message
+   document.documentElement.append(notice)
+   globalThis.tmNotice=notice
+   setTimeout(()=>notice.remove(),7000)
+   return true
+  },message).catch(()=>{})
+ }
  async function status(text,title){
   await browser.action.setTitle({tabId,title:'TMAutoFill — '+title})
   await browser.action.setBadgeText({tabId,text})
  }
  try{
   await run(()=>{
+   globalThis.tmNotice?.remove()
    globalThis.tmSpinner?.remove()
    const spinner=document.createElement('div')
    spinner.setAttribute('role','status')
@@ -35,7 +49,8 @@ browser.menus.onClicked.addListener(async(info,tab)=>{
   const token=crypto.randomUUID()
   const items=await run(t=>globalThis.tmScan(t).filter(i=>!i.occupied),token)
   const candidate=await run(t=>globalThis.tmFindResume(t),token)
-  if(!context && !candidate){
+  const letterUrl=await run(t=>globalThis.tmFindLetter(t),token)
+  if(!context && !candidate && !letterUrl){
    await status("!", "Choose a context file first")
    return await browser.runtime.openOptionsPage()
   }
@@ -45,14 +60,27 @@ browser.menus.onClicked.addListener(async(info,tab)=>{
   const count=await run((r,t)=>globalThis.tmApply(r,t),rows,token)
   let attached=0,detail=''
   if(candidate){
-   const data=await readResume()
+   const data=await readAttachment('resume-read')
    if(data.filename){
     attached=await run((t,d)=>globalThis.tmAttach(t,d),token,data)
     detail=attached?' · Resume attached':' · Resume skipped (field changed or incompatible)'
    }else detail=' · No resume selected'
   }
+  if(letterUrl){
+   const pdf=await readAttachment('letter:'+letterUrl)
+   if(pdf.filename){
+    const added=await run((t,d,url)=>globalThis.tmAttach(t,d,url),token,pdf,letterUrl)
+    attached+=added
+    detail+=added?' · Cover letter attached':' · Cover letter skipped (page or field changed, or PDF not accepted)'
+   }else detail+=' · No matching cover letter'
+  }
+  if(!count && !attached){
+   const message=!items.length?'No supported empty fields found.':!rows.length?'No matching answers in your context.':'Fields changed or rejected the answers.'
+   await explain(message+detail)
+  }
   await status(String(count+attached),'Filled '+count+' fields'+detail)
  }catch(error){
+  await explain(error.message)
   await status('!',error.message).catch(()=>{})
  }finally{
   await run(()=>{

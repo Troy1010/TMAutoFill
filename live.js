@@ -9,17 +9,17 @@ async function contextHost(command='read'){
  return result
 }
 
-function readResume(){
+function readAttachment(command){
  return new Promise((resolve,reject)=>{
   const port=browser.runtime.connectNative('tm_autofill')
   const chunks=[]
-  port.onDisconnect.addListener(()=>reject(Error(port.error?.message||'Resume transfer interrupted.')))
+  port.onDisconnect.addListener(()=>reject(Error(port.error?.message||'Attachment transfer interrupted.')))
   port.onMessage.addListener(message=>{
    if(message.chunk){chunks.push(message.chunk);return}
    if(message.error)reject(Error(message.error))
    else resolve({...message,chunks})
    port.disconnect()
   })
-  port.postMessage('resume-read')
+  port.postMessage(command)
  })
 }

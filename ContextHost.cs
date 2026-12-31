@@ -8,6 +8,7 @@ class ContextHost {
  static readonly string config = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"context.path");
  static readonly JavaScriptSerializer json = new JavaScriptSerializer();
  static object Handle(string command) {
+  if(command.StartsWith("letter:"))return Letter(command.Substring(7));
   if(command.StartsWith("resume-")){
    try {return Resume(command);}
    catch(IOException){throw new Exception("Resume missing or busy. Check Manage context.");}
@@ -79,12 +80,50 @@ class ContextHost {
     File.WriteAllText(setting,path);
     return new {filename=name};
    }
+   return Transfer(input,name,type);
+  }
+ }
+ static object Transfer(Stream input,string name,string type){
    // Keep each native message below Firefox's 1 MiB limit.
    byte[] buffer=new byte[384*1024];
    int count;
    while((count=input.Read(buffer,0,buffer.Length))>0)
     Send(new {chunk=Convert.ToBase64String(buffer,0,count)});
    return new {filename=name,type=type,size=input.Length};
+ }
+ static string JobKey(string url){
+  Uri uri;
+  if(!Uri.TryCreate(url,UriKind.Absolute,out uri) || uri.Scheme!="https" || !uri.IsDefaultPort)return null;
+  string host=uri.Host,path=uri.AbsolutePath.TrimEnd('/');
+  var parts=new System.Collections.Generic.List<string>();
+  foreach(string part in uri.Query.TrimStart('?').Split('&')){
+   if(part.Length==0 || System.Text.RegularExpressions.Regex.IsMatch(part,@"^(utm_[a-z_]+|gh_src|lever-source|lever-origin|referrer|source|trk)="))continue;
+   parts.Add(part);
+  }
+  parts.Sort(StringComparer.Ordinal);
+  if(host=="boards.greenhouse.io" || host=="job-boards.greenhouse.io")host="job-boards.greenhouse.io";
+  if((host=="jobs.lever.co" || host=="jobs.eu.lever.co" || host=="jobs.ashbyhq.com") &&
+     System.Text.RegularExpressions.Regex.IsMatch(path,@"^/[^/]+/[^/]+/(apply|application)$"))
+   path=path.Substring(0,path.LastIndexOf('/'));
+  string fragment=uri.Fragment;
+  if(fragment=="#app" || fragment=="#application" || fragment=="#apply")fragment="";
+  if(path.Length==0 && parts.Count==0 && fragment.Length==0)return null;
+  return host+path+"?"+String.Join("&",parts)+fragment;
+ }
+ static object Letter(string url){
+  var root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Letters");
+  string key=JobKey(url),match=null;
+  if(key==null || !Directory.Exists(root))return new {filename=""};
+  foreach(string folder in Directory.GetDirectories(root)){
+   string meta=Path.Combine(folder,"job.txt"),pdf=Path.Combine(folder,"Cover Letter.pdf");
+   if(!File.Exists(meta) || !File.Exists(pdf) || JobKey(File.ReadAllText(meta))!=key)continue;
+   if(match!=null)return new {error="Multiple matching letters. Review the files before attaching."};
+   match=pdf;
+  }
+  if(match==null)return new {filename=""};
+  using(var input=File.OpenRead(match)){
+   if(input.Length==0 || input.Length>10485760)throw new Exception("Invalid cover letter size.");
+   return Transfer(input,"Cover Letter.pdf","application/pdf");
   }
  }
  [STAThread]
@@ -93,7 +132,7 @@ class ContextHost {
   try {
    var input=new BinaryReader(Console.OpenStandardInput());
    int size=input.ReadInt32();
-   if(size<1 || size>128) return;
+   if(size<1 || size>16384) return;
    result=Handle(json.Deserialize<string>(Encoding.UTF8.GetString(input.ReadBytes(size))));
   } catch(Exception e){
    result=new {error=e.GetType()==typeof(Exception)?e.Message:"Cannot read context. Check file access and encoding."};
