@@ -17,6 +17,7 @@ async function generate(batch,context){
  batch.forEach((i,k)=>{
   const v=data['q'+k]
   i.answer=typeof v==='string'&&!/^(unknown|n\/a|null|not provided)$/i.test(v.trim())?v.trim():''
+  if(i.type==="radio")i.answer=i.choices.find(c=>c.toLowerCase()===i.answer.toLowerCase())||""
   if(i.choices&&!i.choices.includes(i.answer))i.answer=''
  })
 }

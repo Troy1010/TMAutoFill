@@ -1,3 +1,57 @@
+function radioGroups(){
+ const groups=[]
+ for(const e of document.querySelectorAll('input[type=radio][name]')){
+  if(!e.name)continue
+  let group=groups.find(g=>g[0].name===e.name && g[0].form===e.form)
+  if(!group){group=[];groups.push(group)}
+  group.push(e)
+ }
+ return groups
+}
+function radioQuestion(group){
+ const text=n=>(n?.innerText||n?.textContent||'').replace(/\s+/g,' ').trim()
+ const aria=n=>n.getAttribute('aria-label') || (n.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>text(document.getElementById(id))).join(' ').trim()
+ const visible=n=>n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && n.getClientRects().length
+ const e=group[0]
+ if(group.length<2 || group.some(r=>r.checked || r.matches(':disabled,[readonly],[aria-disabled=true]') ||
+  r.closest('[inert],[aria-hidden=true]') || ![r,...r.labels].some(visible)))return
+ const choices=group.map(r=>(aria(r)||text(r.labels[0])||
+  (r.nextSibling?.nodeType===3?r.nextSibling.textContent.trim():'')||
+  (r.value==='on'?'':r.value)).trim())
+ if(choices.some(c=>!c || c.length>160) || new Set(choices.map(c=>c.toLowerCase())).size!==group.length)return
+ let label=''
+ for(let n=e.parentElement;n && n!==document.body;n=n.parentElement){
+  if(!group.every(r=>n.contains(r)))continue
+  if(n.querySelectorAll('input[type=radio]').length!==group.length)break
+  if(n.matches("form") && n.querySelector("input:not([type=radio],[type=hidden]),select,textarea"))break
+  label=aria(n)
+  if(!label){
+   const prompt=[...n.querySelectorAll('legend,label,p,h1,h2,h3,h4,h5,h6,[class*="question"],[class*="label"],span,div')]
+    .find(x=>!x.contains(e) && !x.querySelector('input,select,textarea') &&
+     !group.some(r=>[...r.labels].some(l=>l.contains(x))) &&
+     (x.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING) &&
+     text(x).length>2 && text(x).length<=240 && !choices.includes(text(x)))
+   label=text(prompt)
+  }
+  if(label)break
+ }
+ if(!label || /password|passcode|captcha|signature|consent|i agree|certify|accept terms|honeypot/i.test(label+' '+e.name))return
+ return {e,group,label,type:'radio',choices}
+}
+function applyRadio(f,original,value){
+ const target=f.group[f.choices.indexOf(value)]
+ if(!target || !target.isConnected || !original?.group ||
+    !f.group.every((r,i)=>r===original.group[i] && !r.checked && r.isConnected))return 0
+ const live=radioGroups().find(g=>g.includes(target))
+ const current=live && radioQuestion(live)
+ if(!current || current.label!==f.label || live.length!==f.group.length ||
+    !live.every((r,i)=>r===f.group[i] && current.choices[i]===f.choices[i]))return 0
+ target.click()
+ if(!target.checked || !target.isConnected)return 0
+ globalThis.tmRail ??= createRail()
+ globalThis.tmRail(target,false,f.label)
+ return 1
+}
 // Runs only on the active page after a toolbar or menu click.
 function fields() {
  const result=[]
@@ -12,13 +66,17 @@ function fields() {
   const key=JSON.stringify([result.length,label,e.type,e.name,e.id,choices])
   result.push({e,key,label,type:e.type,choices})
  }
+ for(const [index,group] of radioGroups().entries()){
+  const f=radioQuestion(group)
+  if(f)result.push({...f,key:JSON.stringify(["radio",index,f.e.name,f.label,f.choices])})
+ }
  return result
 }
 function scan(token){
  globalThis.tmToken=token
  const all=fields()
- globalThis.tmSnapshot=all.map(({e,key})=>({e,key,value:e.value}))
- return all.map(({e,...rest})=>({...rest,occupied:!!e.value}))
+ globalThis.tmSnapshot=all.map(({e,key,group})=>({e,key,group,value:e.value}))
+ return all.map(({e,group,...rest})=>({...rest,occupied:!group && !!e.value}))
 }
 function applyAnswers(rows,token){
  if(token!==globalThis.tmToken)return 0
@@ -29,6 +87,7 @@ function applyAnswers(rows,token){
   if(!f || !value.trim())continue
   const e=f.e
   const original=globalThis.tmSnapshot?.find(x=>x.key===key)
+  if(f.group){count+=applyRadio(f,original,value);continue}
   if(!e.isConnected || e!==original?.e || e.value!==original.value || e.matches(':disabled,[readonly]'))continue
   const v=e.options?Array.from(e.options).find(o=>o.label===value&&!o.matches(':disabled'))?.value:value
   if(!v || v===e.value || (e.maxLength>=0 && v.length>e.maxLength))continue
@@ -103,7 +162,9 @@ function createRail(){
   field.style.outline='2px solid #0aaf90'
   const highlight=field.style.outline
   const attachment=field.type==="file"?field.files[0]:null
-  const same=()=>field.value===value && (!attachment || field.files?.[0]===attachment)
+  const radio=field.type==="radio"
+  const events=radio?document:field
+  const same=()=> (!radio || field.checked) && field.value===value && (!attachment || field.files?.[0]===attachment)
   const button=document.createElement('button')
   button.type='button'
   button.title='Undo autofill — '+label
@@ -111,8 +172,8 @@ function createRail(){
   function remove(){
    marks.delete(field)
    button.remove()
-   field.removeEventListener('input',changed)
-   field.removeEventListener('change',changed)
+   events.removeEventListener('input',changed)
+   events.removeEventListener('change',changed)
    if(field.style.outline===highlight)field.style.outline=outline
    if(!marks.size){
     observer?.disconnect()
@@ -122,12 +183,12 @@ function createRail(){
    }
   }
   function changed(){if(!same()){remove();layout()}}
-  field.addEventListener('input',changed)
-  field.addEventListener('change',changed)
+  events.addEventListener('input',changed)
+  events.addEventListener('change',changed)
   button.onclick=()=>{
    remove()
    if(field.isConnected && same() && !field.matches(':disabled,[readonly]')){
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),'value').set.call(field,before)
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),radio?'checked':'value').set.call(field,before)
     for(const type of ['input','change'])field.dispatchEvent(new Event(type,{bubbles:true}))
    }
    layout()
