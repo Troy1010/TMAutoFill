@@ -12,3 +12,11 @@ Treat model answers as drafts. Unknown answers can be guessed and pages may cont
 
 Developer smoke test uses Node 20 with jsdom 24 available and a running local Gemma. Run node test.cjs. No Node dependencies are needed in Firefox.
 
+
+## Right-click autofill
+
+After saving context, right-click a regular webpage and choose **TMAutoFill page**. This applies answers immediately to supported empty fields in the main document. Only use it on sites you trust. Review before submitting. The toolbar badge shows progress, the fill count or ! for an error. Hover over the toolbar icon for details.
+
+Each pink line on the right shows a changed field's position across the whole page. Hover over a line to see an X and click to undo that field. Editing the field removes its marker. The toolbar popup still lets you review answers before applying them.
+
+Run node menu-test.cjs with jsdom installed to test the menu and undo without Ollama.

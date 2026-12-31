@@ -1,9 +1,9 @@
 {
- "manifest_version":3,"name":"TMAutoFill","version":"1.0.2",
+ "manifest_version":3,"name":"TMAutoFill","version":"1.1.0",
  "options_ui":{"page":"context.html","open_in_tab":true},
  "description":"Review and fill form fields with local Gemma.",
  "browser_specific_settings":{"gecko":{"id":"tmautofill@local","strict_min_version":"140.0","data_collection_permissions":{"required":["none"]}}},
- "permissions":["activeTab","scripting","storage"],
+ "permissions":["activeTab","scripting","storage","menus"], "background":{"scripts":["generate.js","background.js"]},
  "host_permissions":["http://127.0.0.1/*"],
  "action":{"default_title":"TMAutoFill","default_popup":"popup.html"}
 }

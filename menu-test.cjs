@@ -1,0 +1,40 @@
+const {JSDOM}=require('jsdom'),assert=require('node:assert/strict'),fs=require('fs')
+const read=name=>fs.readFileSync(__dirname+'/'+name,'utf8')
+const page=new JSDOM('<input id="first"><input id="city"><input id="company" value="Existing"><input id="phone"><input type="password" id="pass">',{runScripts:'outside-only'}).window
+page.Element.prototype.checkVisibility=()=>true
+page.Element.prototype.getClientRects=()=>[1]
+const inputs=page.document.querySelectorAll('input')
+inputs.forEach((e,i)=>e.getBoundingClientRect=()=>({top:100+i*100,height:20}))
+let rail,click,menu,badge
+const attach=page.Element.prototype.attachShadow
+page.Element.prototype.attachShadow=function(options){return rail=attach.call(this,options)}
+const bg=new JSDOM('',{runScripts:'outside-only'}).window
+bg.browser={
+ runtime:{onInstalled:{addListener:f=>f()}},
+ menus:{create:m=>menu=m,onClicked:{addListener:f=>click=f}},
+ action:{setTitle:async()=>{},setBadgeText:async p=>badge=p.text},
+ storage:{local:{get:async()=>({context:'Test'})}},
+ scripting:{executeScript:async({func,args,files})=>[{result:files?page.eval(read(files[0])):page.eval('('+func+')')(...args)}]}
+}
+bg.fetch=async()=>{
+ inputs[3].value='Typed during generation'
+ return {ok:true,json:async()=>({message:{content:'{"q0":"Jane","q1":"Boston","q2":"123"}'}})}
+}
+bg.eval(read('generate.js')+read('background.js'))
+async function test(){
+ assert.equal(menu.title,'TMAutoFill page')
+ await click({menuItemId:menu.id},{id:1})
+ assert.equal(badge,'2')
+ assert.deepEqual([...inputs].map(e=>e.value),['Jane','Boston','Existing','Typed during generation',''])
+ const buttons=rail.querySelectorAll('button')
+ assert.equal(buttons.length,2)
+ assert.ok(parseFloat(buttons[0].style.top)<parseFloat(buttons[1].style.top))
+ buttons[0].click()
+ assert.equal(inputs[0].value,'')
+ inputs[1].value='Edited'
+ inputs[1].dispatchEvent(new page.Event('input'))
+ assert.equal(rail.querySelectorAll('button').length,0)
+ assert.equal(inputs[1].value,'Edited')
+ console.log('Menu, markers, undo and edit protection passed')
+}
+test()
